@@ -43,7 +43,7 @@ class _SignupScreenState extends State<SignupScreen> {
     super.dispose();
   }
 
-  Future<void> _handleSignup() async {
+  Future<void> _handleMongoDBSignup() async {
     if (_formKey.currentState!.validate()) {
       setState(() {
         _isLoading = true;
@@ -72,19 +72,27 @@ class _SignupScreenState extends State<SignupScreen> {
         final Map<String, dynamic>? userMap =
             resp['user'] is Map<String, dynamic> ? resp['user'] : null;
 
-        final String? token = userMap?['token'] ??
+        final String? token =
+            userMap?['token'] ??
             (resp['token'] is String ? resp['token'] as String : null);
 
-        if (token != null) {
-          // Save user data including token (merge token into userMap if needed)
-          final Map<String, dynamic> toSave =
-              (userMap != null) ? Map<String, dynamic>.from(userMap) : <String, dynamic>{};
+        if (token != null && userMap != null) {
+          // Save user data including token
+          final Map<String, dynamic> toSave = Map<String, dynamic>.from(userMap);
           toSave['token'] = token;
+          // Map _id to uid for consistency
+          if (toSave['_id'] != null) {
+            toSave['uid'] = toSave['_id'];
+          }
+          
+          // Debug: Print the data being saved
+          print('DEBUG: Saving user data: $toSave');
+          
           await _userService.saveUserData(toSave);
 
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Registration successful! Welcome!'),
+              content: Text('MongoDB Registration successful! Welcome!'),
               backgroundColor: Colors.green,
             ),
           );
@@ -95,7 +103,7 @@ class _SignupScreenState extends State<SignupScreen> {
           // Registration succeeded but no token returned: prompt to login
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Registration successful! Please log in.'),
+              content: Text('MongoDB Registration successful! Please log in.'),
               backgroundColor: Colors.green,
             ),
           );
@@ -105,7 +113,9 @@ class _SignupScreenState extends State<SignupScreen> {
           // Unexpected empty response
           ScaffoldMessenger.of(context).showSnackBar(
             const SnackBar(
-              content: Text('Registration failed: invalid server response'),
+              content: Text(
+                'MongoDB Registration failed: invalid server response',
+              ),
               backgroundColor: Colors.red,
             ),
           );
@@ -114,7 +124,52 @@ class _SignupScreenState extends State<SignupScreen> {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text('Registration failed: ${e.toString()}'),
+            content: Text('MongoDB Registration failed: ${e.toString()}'),
+            backgroundColor: Colors.red,
+          ),
+        );
+      } finally {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+        }
+      }
+    }
+  }
+
+  Future<void> _handleFirebaseSignup() async {
+    if (_formKey.currentState!.validate()) {
+      setState(() {
+        _isLoading = true;
+      });
+
+      try {
+        final displayName =
+            '${_firstNameController.text.trim()} ${_lastNameController.text.trim()}';
+
+        await _userService.createAccount(
+          email: _emailController.text.trim(),
+          password: _passwordController.text,
+          displayName: displayName,
+        );
+
+        if (!mounted) return;
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Firebase Registration successful! Welcome!'),
+            backgroundColor: Colors.green,
+          ),
+        );
+
+        // Navigate to home screen
+        Navigator.pushReplacementNamed(context, '/home');
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text('Firebase Registration failed: ${e.toString()}'),
             backgroundColor: Colors.red,
           ),
         );
@@ -157,10 +212,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   const SizedBox(height: 16),
                   const Text(
                     'Create Account',
-                    style: TextStyle(
-                      fontSize: 28,
-                      fontWeight: FontWeight.bold,
-                    ),
+                    style: TextStyle(fontSize: 28, fontWeight: FontWeight.bold),
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 32),
@@ -306,8 +358,9 @@ class _SignupScreenState extends State<SignupScreen> {
                       if (value == null || value.isEmpty) {
                         return 'Email is required';
                       }
-                      if (!RegExp(r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$')
-                          .hasMatch(value)) {
+                      if (!RegExp(
+                        r'^[\w-\.]+@([\w-]+\.)+[\w-]{2,4}$',
+                      ).hasMatch(value)) {
                         return 'Please enter a valid email';
                       }
                       return null;
@@ -419,16 +472,26 @@ class _SignupScreenState extends State<SignupScreen> {
 
                   const SizedBox(height: 24),
 
-                  // Sign Up Button
-                  ElevatedButton(
-                    onPressed: _isLoading ? null : _handleSignup,
+                  // Authentication Method Selection
+                  const Text(
+                    'Choose Authentication Method:',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+
+                  // MongoDB Sign Up Button
+                  ElevatedButton.icon(
+                    onPressed: _isLoading ? null : _handleMongoDBSignup,
                     style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.lightGreen[600],
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: _isLoading
+                    icon: const Icon(Icons.storage, color: Colors.white),
+                    label: _isLoading
                         ? const SizedBox(
                             height: 20,
                             width: 20,
@@ -438,8 +501,47 @@ class _SignupScreenState extends State<SignupScreen> {
                             ),
                           )
                         : const Text(
-                            'Sign Up',
-                            style: TextStyle(fontSize: 16),
+                            'Sign Up with MongoDB',
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // Firebase Sign Up Button
+                  ElevatedButton.icon(
+                    onPressed: _isLoading ? null : _handleFirebaseSignup,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.orange[600],
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(
+                      Icons.local_fire_department,
+                      color: Colors.white,
+                    ),
+                    label: _isLoading
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Sign Up with Firebase',
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                   ),
 

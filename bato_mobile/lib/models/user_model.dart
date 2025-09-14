@@ -27,7 +27,7 @@ class User {
 
   factory User.fromJson(Map<String, dynamic> json) {
     return User(
-      uid: json['_id']?.toString() ?? '',
+      uid: json['uid']?.toString() ?? json['_id']?.toString() ?? '',
       firstName: json['firstName']?.toString() ?? '',
       lastName: json['lastName']?.toString() ?? '',
       age: json['age']?.toString() ?? '',

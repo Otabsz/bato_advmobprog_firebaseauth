@@ -25,30 +25,79 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
  
-  Future<void> _handleLogin() async {
+  Future<void> _handleMongoDBLogin() async {
     if (_formKey.currentState!.validate()) {
       setState(() {
         _isLoading = true;
       });
- 
+
       try {
         final response = await _userService.loginUser(
           _emailController.text,
           _passwordController.text,
         );
- 
-        await _userService.saveUserData(response);
- 
+
+        // Handle MongoDB login response structure
+        final Map<String, dynamic> resp = response;
+        final Map<String, dynamic>? userMap = resp['user'] is Map<String, dynamic> ? resp['user'] : null;
+        final String? token = resp['token'] is String ? resp['token'] as String : null;
+
+        if (userMap != null && token != null) {
+          final Map<String, dynamic> toSave = Map<String, dynamic>.from(userMap);
+          toSave['token'] = token;
+          // Map _id to uid for consistency
+          if (toSave['_id'] != null) {
+            toSave['uid'] = toSave['_id'];
+          }
+          await _userService.saveUserData(toSave);
+        } else {
+          // Fallback to old method if response structure is different
+          await _userService.saveUserData(response);
+        }
+
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Login successful!')),
+          const SnackBar(content: Text('MongoDB Login successful!')),
         );
- 
+
         Navigator.pushReplacementNamed(context, '/home');
       } catch (e) {
         if (!mounted) return;
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Login failed: ${e.toString()}')),
+          SnackBar(content: Text('MongoDB Login failed: ${e.toString()}')),
+        );
+      } finally {
+        if (mounted) {
+          setState(() {
+            _isLoading = false;
+          });
+        }
+      }
+    }
+  }
+
+  Future<void> _handleFirebaseLogin() async {
+    if (_formKey.currentState!.validate()) {
+      setState(() {
+        _isLoading = true;
+      });
+
+      try {
+        await _userService.signIn(
+          email: _emailController.text,
+          password: _passwordController.text,
+        );
+
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Firebase Login successful!')),
+        );
+
+        Navigator.pushReplacementNamed(context, '/home');
+      } catch (e) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Firebase Login failed: ${e.toString()}')),
         );
       } finally {
         if (mounted) {
@@ -147,17 +196,30 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
  
                   const SizedBox(height: 24),
- 
-                  // Login Button
-                  ElevatedButton(
-                    onPressed: _isLoading ? null : _handleLogin,
+                  // Authentication Method Selection
+                  const Text(
+                    'Choose Authentication Method:',
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 8),
+                  
+
+                  // MongoDB Login Button
+                  ElevatedButton.icon(
+                    onPressed: _isLoading ? null : _handleMongoDBLogin,
                     style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.lightGreen[600],
                       padding: const EdgeInsets.symmetric(vertical: 16),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),
                       ),
                     ),
-                    child: _isLoading
+                    icon: const Icon(Icons.storage, color: Colors.white),
+                    label: _isLoading
                         ? const SizedBox(
                             height: 20,
                             width: 20,
@@ -167,12 +229,95 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                           )
                         : const Text(
-                            'Log In',
-                            style: TextStyle(fontSize: 16),
+                            'Login with MongoDB',
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  // Firebase Login Button
+                  ElevatedButton.icon(
+                    onPressed: _isLoading ? null : _handleFirebaseLogin,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: Colors.orange[600],
+                      padding: const EdgeInsets.symmetric(vertical: 16),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.local_fire_department, color: Colors.white),
+                    label: _isLoading
+                        ? const SizedBox(
+                            height: 20,
+                            width: 20,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Text(
+                            'Login with Firebase',
+                            style: TextStyle(
+                              fontSize: 16,
+                              color: Colors.white,
+                              fontWeight: FontWeight.w600,
+                            ),
                           ),
                   ),
  
                   const SizedBox(height: 16),
+
+                  // Forgot Password Link (Firebase only)
+                  TextButton(
+                    onPressed: () async {
+                      if (_emailController.text.isEmpty) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Please enter your email first'),
+                            backgroundColor: Colors.orange,
+                          ),
+                        );
+                        return;
+                      }
+
+                      try {
+                        await _userService.sendPasswordResetEmail(
+                          email: _emailController.text.trim(),
+                        );
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Password reset email sent! Check your inbox.'),
+                              backgroundColor: Colors.green,
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Failed to send reset email: ${e.toString()}'),
+                              backgroundColor: Colors.red,
+                            ),
+                          );
+                        }
+                      }
+                    },
+                    child: const Text(
+                      'Forgot Password? (Firebase only)',
+                      style: TextStyle(
+                        color: Colors.orange,
+                        fontSize: 14,
+                      ),
+                    ),
+                  ),
+
+                  const SizedBox(height: 8),
 
                   // Sign Up Link
                   Row(

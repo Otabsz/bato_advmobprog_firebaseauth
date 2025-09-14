@@ -26,6 +26,7 @@ class HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         elevation: 2,
         centerTitle: true,
+        automaticallyImplyLeading: false,
         title: CustomText(     
           text: selectedIndex == 0 ? 'Articles' : selectedIndex == 2 ? 'Profile' : 'Home',
           fontSize: 20.sp,
